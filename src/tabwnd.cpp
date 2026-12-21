@@ -19,6 +19,7 @@
 #include "command_actions_native.h"
 
 #include <algorithm>
+#include <cmath>
 
 using namespace sally::tabs;
 
@@ -83,17 +84,50 @@ void FillSolid(HDC dc, const RECT& r, COLORREF color)
     SetBkColor(dc, old);
 }
 
+// Distance from the point (px, py) to the line segment from (ax, ay) to (bx, by).
+double DistanceToSegment(double px, double py, double ax, double ay, double bx, double by)
+{
+    const double dx = bx - ax;
+    const double dy = by - ay;
+    const double lengthSq = dx * dx + dy * dy;
+    double t = lengthSq > 0 ? ((px - ax) * dx + (py - ay) * dy) / lengthSq : 0;
+    t = (std::max)(0.0, (std::min)(1.0, t));
+    const double ex = ax + t * dx - px;
+    const double ey = ay + t * dy - py;
+    return std::sqrt(ex * ex + ey * ey);
+}
+
+// The close cross: two thin strokes with round ends, about an eighth of the box wide. GDI pens draw
+// no smooth edges, so each pixel is blended with what is under it by how much of the stroke covers
+// it, measured at 4 x 4 points inside the pixel (the box is a few dozen pixels of the strip's memory
+// bitmap, so per-pixel access is cheap).
 void DrawCross(HDC dc, const RECT& r, COLORREF color)
 {
-    HPEN pen = CreatePen(PS_SOLID, 1, color);
-    HGDIOBJ old = SelectObject(dc, pen);
-    const int inset = (r.right - r.left) / 4;
-    MoveToEx(dc, r.left + inset, r.top + inset, NULL);
-    LineTo(dc, r.right - inset, r.bottom - inset);
-    MoveToEx(dc, r.right - inset - 1, r.top + inset, NULL);
-    LineTo(dc, r.left + inset - 1, r.bottom - inset);
-    SelectObject(dc, old);
-    DeleteObject(pen);
+    const int samples = 4; // per pixel side
+    const double size = r.right - r.left;
+    const double halfWidth = (std::max)(1.0, size / 8.0) / 2;
+    const double a = size / 4.0; // the strokes end this far from the box's edges
+    const double b = size - a;
+    for (int y = r.top; y < r.bottom; y++)
+    {
+        for (int x = r.left; x < r.right; x++)
+        {
+            int inside = 0;
+            for (int sy = 0; sy < samples; sy++)
+            {
+                for (int sx = 0; sx < samples; sx++)
+                {
+                    // the sample point, relative to the box
+                    const double px = x - r.left + (sx + 0.5) / samples;
+                    const double py = y - r.top + (sy + 0.5) / samples;
+                    if (DistanceToSegment(px, py, a, a, b, b) <= halfWidth || DistanceToSegment(px, py, b, a, a, b) <= halfWidth)
+                        inside++;
+                }
+            }
+            if (inside > 0)
+                SetPixel(dc, x, y, Blend(GetPixel(dc, x, y), color, inside * 255 / (samples * samples)));
+        }
+    }
 }
 
 // A small padlock where a locked tab would show its close cross.

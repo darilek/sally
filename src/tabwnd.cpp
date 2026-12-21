@@ -123,7 +123,10 @@ int SortBadgeWidth() { return (std::max)(32, EnvFontCharHeight * 2); }
 int Padding() { return (std::max)(6, EnvFontCharHeight / 2); }
 // The line on top of the active tab: thick enough to find the active tab among colored tabs at a
 // glance, and scaled with the font so it keeps its weight at higher display scaling.
-int ActiveLineSize() { return (std::max)(5, EnvFontCharHeight / 3); }
+int ActiveLineSize() { return (std::max)(3, EnvFontCharHeight / 5); }
+// Top of the inactive tabs, the overflow and + buttons and the separators between them; the
+// active tab starts one pixel higher.
+const int kInactiveTabTop = 2;
 
 // Posted to the strip when folders were dropped on it: they open after the drag-and-drop loop
 // (possibly Sally's own, from a panel) has returned.
@@ -458,7 +461,7 @@ void CTabWindow::Paint(HDC hDC)
             continue;
         const BOOL active = i == tabs.Active();
         const BOOL hot = i == HotIndex;
-        RECT tab = {slot.Left, active ? 1 : 3, slot.Right - 1, client.bottom};
+        RECT tab = {slot.Left, active ? 1 : kInactiveTabTop, slot.Right - 1, client.bottom};
         // A colored tab is tinted for the current mode; while it is the active tab, the accent on
         // top is its color's stronger line shade (pale tint and deep line in light mode, deep tint
         // and bright line in dark mode).
@@ -473,11 +476,12 @@ void CTabWindow::Paint(HDC hDC)
             RECT accent = {tab.left, tab.top, tab.right, tab.top + ActiveLineSize()};
             FillSolid(dc, accent, colored ? shades.Line : activePanel ? GetSysColor(COLOR_HIGHLIGHT) : (dark ? RGB(90, 90, 96) : GetSysColor(COLOR_GRAYTEXT)));
         }
-        RECT side = {tab.right, 1, tab.right + 1, tab.bottom - 1};
+        RECT side = {tab.right, kInactiveTabTop, tab.right + 1, tab.bottom - 1};
         FillSolid(dc, side, edge);
 
         const std::wstring title = PresentationTitle(i);
-        RECT text = {tab.left + Padding(), tab.top, (tabs.At(i).Role == TabRole::Tree ? SortRect(i).left : MenuRect(i).left) - 2, tab.bottom};
+        // centered in the inactive tabs' height, so the taller active tab keeps the same text baseline
+        RECT text = {tab.left + Padding(), kInactiveTabTop, (tabs.At(i).Role == TabRole::Tree ? SortRect(i).left : MenuRect(i).left) - 2, tab.bottom};
         // on a tint the text keeps the color's own readable shade; a dormant tab fades toward it
         const COLORREF ink = colored ? (tabs.At(i).Dormant ? Blend(shades.Text, shades.Tint, 110) : shades.Text)
                                      : TabText(active, activePanel, tabColors && tabs.At(i).Dormant);
@@ -492,7 +496,7 @@ void CTabWindow::Paint(HDC hDC)
             }
             else
             {
-                const int x = text.left + 2, y = (tab.top + tab.bottom) / 2;
+                const int x = text.left + 2, y = (text.top + text.bottom) / 2;
                 HPEN pen = CreatePen(PS_SOLID, 1, ink);
                 HGDIOBJ oldPen = SelectObject(dc, pen);
                 MoveToEx(dc, x, y - 5, NULL); LineTo(dc, x, y + 5); LineTo(dc, x + 5, y + 5);
@@ -550,7 +554,7 @@ void CTabWindow::Paint(HDC hDC)
     }
     if (Layout.Overflow)
     {
-        RECT button = {Layout.OverflowLeft, 3, Layout.NewTab ? Layout.NewTabLeft : client.right, client.bottom};
+        RECT button = {Layout.OverflowLeft, kInactiveTabTop, Layout.NewTab ? Layout.NewTabLeft : client.right, client.bottom};
         FillSolid(dc, button, TabBackground(FALSE, activePanel, FALSE));
         SetTextColor(dc, TabText(FALSE, activePanel, FALSE));
         // a small down triangle, escaped: the sally target is not compiled with /utf-8
@@ -560,9 +564,9 @@ void CTabWindow::Paint(HDC hDC)
     {
         // The new-tab button; at the tab limit it is drawn disabled (its tooltip says why).
         const BOOL full = tabs.IsFull() || (MainWindow && MainWindow->FolderTrees && MainWindow->FolderTrees->HasErrorView(FilesWindow));
-        RECT button = {Layout.NewTabLeft, 3, client.right, client.bottom};
+        RECT button = {Layout.NewTabLeft, kInactiveTabTop, client.right, client.bottom};
         FillSolid(dc, button, TabBackground(FALSE, activePanel, HotNewTab && !full));
-        RECT side = {button.left, 1, button.left + 1, button.bottom - 1};
+        RECT side = {button.left, kInactiveTabTop, button.left + 1, button.bottom - 1};
         FillSolid(dc, side, edge);
         SetTextColor(dc, full ? (dark ? RGB(110, 110, 116) : GetSysColor(COLOR_GRAYTEXT)) : TabText(FALSE, activePanel, FALSE));
         DrawTextW(dc, L"+", 1, &button, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);

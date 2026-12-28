@@ -495,7 +495,8 @@ void CTabWindow::Paint(HDC hDC)
             continue;
         const BOOL active = i == tabs.Active();
         const BOOL hot = i == HotIndex;
-        RECT tab = {slot.Left, active ? 1 : kInactiveTabTop, slot.Right - 1, client.bottom};
+        // the leftmost tab starts after its own left separator (each tab draws the one on its right)
+        RECT tab = {slot.Left == 0 ? 1 : slot.Left, active ? 1 : kInactiveTabTop, slot.Right - 1, client.bottom};
         // A colored tab is tinted for the current mode; while it is the active tab, the accent on
         // top is its color's stronger line shade (pale tint and deep line in light mode, deep tint
         // and bright line in dark mode).
@@ -512,6 +513,11 @@ void CTabWindow::Paint(HDC hDC)
         }
         RECT side = {tab.right, kInactiveTabTop, tab.right + 1, tab.bottom - 1};
         FillSolid(dc, side, edge);
+        if (slot.Left == 0)
+        {
+            RECT left = {0, kInactiveTabTop, 1, tab.bottom - 1};
+            FillSolid(dc, left, edge);
+        }
 
         const std::wstring title = PresentationTitle(i);
         // centered in the inactive tabs' height, so the taller active tab keeps the same text baseline
@@ -610,7 +616,7 @@ void CTabWindow::Paint(HDC hDC)
     FillSolid(dc, base, edge);
     if (tabs.Active() < Layout.Slots.size() && Layout.Slots[tabs.Active()].Visible)
     {
-        RECT open = {Layout.Slots[tabs.Active()].Left, client.bottom - 1, Layout.Slots[tabs.Active()].Right - 1, client.bottom};
+        RECT open = {(std::max)(1, Layout.Slots[tabs.Active()].Left), client.bottom - 1, Layout.Slots[tabs.Active()].Right - 1, client.bottom};
         TabColorShades shades{};
         const BOOL colored = tabColors && ShadesFor(tabs.At(tabs.Active()).ColorFor(dark != FALSE), dark != FALSE, shades);
         FillSolid(dc, open, colored ? shades.Tint : TabBackground(TRUE, activePanel, FALSE));
